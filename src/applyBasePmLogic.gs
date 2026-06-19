@@ -1,1 +1,3 @@
-// applyBasePmLogic.gs 
+function applyBasePmLogic() {
+  Logger.log("⚠️ applyBasePmLogic called (Placeholder)");
+}
