@@ -6,7 +6,8 @@ if not exist "config.local.json" (
     echo.
     echo ============================================================
     echo  First run: creating config.local.json from the template.
-    echo  Edit it and set your real apify_token, then run this again.
+    echo  Edit it and set a real apify_token for EACH feed, then run this again.
+    echo  Feeds on different Apify accounts need different tokens.
     echo ============================================================
     copy config.example.json config.local.json >nul
     notepad config.local.json

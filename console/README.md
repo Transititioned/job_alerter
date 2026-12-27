@@ -7,12 +7,15 @@ live Apps Script pipeline or Apify's own schedules. Closing the window pauses no
 ## First run
 
 Double-click `run_console.bat`. It will:
-1. Create `config.local.json` from `config.example.json` and open it in Notepad - set `apify_token`
-   to a real Apify API token, save, close Notepad, and run `run_console.bat` again.
+1. Create `config.local.json` from `config.example.json` and open it in Notepad - set a real
+   Apify API token for each feed (`AI`, `PM`, `GRC`), save, close Notepad, and run
+   `run_console.bat` again. **Each feed has its own token** because they can live under
+   different Apify accounts - an API token only ever sees its own account's tasks. If two feeds
+   genuinely share one account, just put the same token in both.
 2. Create a local virtual environment and install `gradio` and `apify-client` into it.
 3. Launch the console and open it in your browser.
 
-`config.local.json` is gitignored - it's never committed, and the token never appears in source.
+`config.local.json` is gitignored - it's never committed, and no token ever appears in source.
 
 ## What it does
 

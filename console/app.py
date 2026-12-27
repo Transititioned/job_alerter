@@ -19,12 +19,10 @@ except ConfigError as e:
     CONFIG_ERROR = str(e)
 
 SOURCE: ApifySource | None = None
+FEED_NAMES: list[str] = []
 if CONFIG:
-    SOURCE = ApifySource(
-        token=CONFIG["apify_token"],
-        feeds=CONFIG["feeds"],
-        feed_task_overrides=CONFIG["feed_task_overrides"],
-    )
+    SOURCE = ApifySource(feeds_config=CONFIG["feeds"])
+    FEED_NAMES = SOURCE.feeds
     SOURCE.discover_tasks()
 
 STATUS_COLUMNS = ["Feed", "Task", "Status", "Started", "Finished", "Items", "Error", "Run URL"]
@@ -95,7 +93,7 @@ with gr.Blocks(title="Job Alerter Console") as demo:
         with gr.Tab("Run & status"):
             run_all_btn = gr.Button("Run all feeds", variant="primary")
             with gr.Row():
-                feed_buttons = [gr.Button(f"Run {feed} only") for feed in CONFIG["feeds"]]
+                feed_buttons = [gr.Button(f"Run {feed} only") for feed in FEED_NAMES]
             run_log = gr.Textbox(label="Last action", interactive=False)
             status_table = gr.Dataframe(headers=STATUS_COLUMNS, value=_status_rows(), interactive=False)
             with gr.Row():
@@ -103,7 +101,7 @@ with gr.Blocks(title="Job Alerter Console") as demo:
                 rediscover_btn = gr.Button("Re-run task discovery")
 
             run_all_btn.click(run_all, outputs=[run_log, status_table])
-            for feed, btn in zip(CONFIG["feeds"], feed_buttons):
+            for feed, btn in zip(FEED_NAMES, feed_buttons):
                 btn.click(lambda f=feed: run_one(f), outputs=[run_log, status_table])
             refresh_btn.click(refresh_status, outputs=status_table)
             rediscover_btn.click(redo_discovery, outputs=[run_log, status_table])

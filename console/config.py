@@ -1,10 +1,17 @@
-"""Loads console/config.local.json. Never commit that file - copy it from config.example.json."""
+"""Loads console/config.local.json. Never commit that file - copy it from config.example.json.
+
+Each feed has its own Apify token because they can live under different Apify accounts - a
+single ApifyClient only ever sees the account its token belongs to. If two feeds genuinely share
+one account, just repeat the same token value for both.
+"""
 import json
 from pathlib import Path
 
 CONSOLE_DIR = Path(__file__).resolve().parent
 LOCAL_CONFIG_PATH = CONSOLE_DIR / "config.local.json"
 EXAMPLE_CONFIG_PATH = CONSOLE_DIR / "config.example.json"
+
+PLACEHOLDER_PREFIX = "YOUR_"
 
 
 class ConfigError(RuntimeError):
@@ -15,12 +22,22 @@ def load_config() -> dict:
     if not LOCAL_CONFIG_PATH.exists():
         raise ConfigError(
             f"Missing {LOCAL_CONFIG_PATH.name}. Copy {EXAMPLE_CONFIG_PATH.name} to "
-            f"{LOCAL_CONFIG_PATH.name} in the console/ folder and fill in apify_token."
+            f"{LOCAL_CONFIG_PATH.name} in the console/ folder and fill in a token per feed."
         )
     config = json.loads(LOCAL_CONFIG_PATH.read_text(encoding="utf-8"))
-    token = config.get("apify_token", "")
-    if not token or token == "YOUR_APIFY_TOKEN_HERE":
-        raise ConfigError(f"Set a real apify_token in {LOCAL_CONFIG_PATH.name}.")
-    config.setdefault("feeds", ["AI", "PM", "GRC"])
-    config.setdefault("feed_task_overrides", {})
+
+    feeds = config.get("feeds")
+    if not feeds:
+        raise ConfigError(f"{LOCAL_CONFIG_PATH.name} needs a \"feeds\" object with at least one feed.")
+
+    unset = [name for name, feed in feeds.items()
+             if not feed.get("apify_token") or feed["apify_token"].startswith(PLACEHOLDER_PREFIX)]
+    if unset:
+        raise ConfigError(
+            f"Set a real apify_token for: {', '.join(unset)} in {LOCAL_CONFIG_PATH.name}."
+        )
+    for name, feed in feeds.items():
+        feed.setdefault("task_id", "")
+
+    config.setdefault("spreadsheet_url", "")
     return config

@@ -4,11 +4,15 @@ Thin wrapper over Apify's REST API (via the official apify-client package).
 Reads results straight from Apify's dataset API instead of going through the Google Drive
 upload integration - that upload step is the fragile link the Apps Script pipeline has been
 failing on. This module never touches Google at all.
+
+One ApifyClient per feed, not one shared client: feeds can live under different Apify
+accounts, and a client only ever sees tasks/schedules/datasets belonging to its own token's
+account. If two feeds really do share an account, their config entries just repeat the same
+token - nothing here assumes accounts are distinct.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from dataclasses import dataclass
 
 from apify_client import ApifyClient
 
@@ -38,32 +42,40 @@ class ScheduleInfo:
 class ApifySource:
     """One instance per console session. Holds no state Google cares about."""
 
-    def __init__(self, token: str, feeds: list[str], feed_task_overrides: dict[str, str] | None = None):
-        self.client = ApifyClient(token)
-        self.feeds = feeds
-        self._task_ids: dict[str, str] = dict(feed_task_overrides or {})
+    def __init__(self, feeds_config: dict[str, dict]):
+        # feeds_config: {feed_name: {"apify_token": str, "task_id": str}}
+        self.feeds = list(feeds_config.keys())
+        self._clients: dict[str, ApifyClient] = {
+            feed: ApifyClient(cfg["apify_token"]) for feed, cfg in feeds_config.items()
+        }
+        self._task_ids: dict[str, str] = {
+            feed: cfg["task_id"] for feed, cfg in feeds_config.items() if cfg.get("task_id")
+        }
         self._task_names: dict[str, str] = {}
+        # Populated by list_schedules(); needed because a schedule ID is only meaningful
+        # against the client/account it came from.
+        self._schedule_feed: dict[str, str] = {}
 
     # --- Task discovery -----------------------------------------------
 
     def discover_tasks(self) -> dict[str, str]:
-        """Matches each feed name to a task by substring (case-insensitive) in the task's name.
-        Overrides already set (e.g. from config) win; this only fills in what's still missing."""
-        try:
-            tasks = self.client.tasks().list(limit=100).items
-        except Exception as e:
-            return {feed: f"discovery failed: {e}" for feed in self.feeds if feed not in self._task_ids}
-
-        for task in tasks:
-            name = task.get("name", "")
-            for feed in self.feeds:
-                if feed in self._task_ids:
-                    continue
-                if feed.lower() in name.lower():
-                    self._task_ids[feed] = task["id"]
-                    self._task_names[feed] = name
+        """Matches each feed to a task by substring (case-insensitive) in that feed's OWN
+        account. Overrides already set (e.g. from config) win; this only fills in the rest."""
         for feed in self.feeds:
-            self._task_names.setdefault(feed, self._task_ids.get(feed, ""))
+            if feed in self._task_ids:
+                continue
+            try:
+                tasks = self._clients[feed].tasks().list(limit=100).items
+            except Exception as e:
+                self._task_names[feed] = f"discovery failed: {e}"
+                continue
+            match = next((t for t in tasks if feed.lower() in t.get("name", "").lower()), None)
+            if match:
+                self._task_ids[feed] = match["id"]
+                self._task_names[feed] = match["name"]
+
+        for feed in self.feeds:
+            self._task_names.setdefault(feed, self._task_ids.get(feed, "(not found)"))
         return dict(self._task_ids)
 
     @property
@@ -76,8 +88,8 @@ class ApifySource:
         """Starts a run without waiting for it to finish. Returns the run ID."""
         task_id = self._task_ids.get(feed)
         if not task_id:
-            raise ValueError(f"No Apify task known for feed '{feed}'. Run discovery or set an override.")
-        run = self.client.task(task_id).start()
+            raise ValueError(f"No Apify task known for feed '{feed}'. Run discovery or set task_id in config.")
+        run = self._clients[feed].task(task_id).start()
         return run["id"]
 
     def run_all(self) -> dict[str, str]:
@@ -96,8 +108,9 @@ class ApifySource:
         if not task_id:
             return FeedStatus(feed=feed, task_id=None, error="No task discovered for this feed yet.")
 
+        client = self._clients[feed]
         try:
-            runs = self.client.task(task_id).runs().list(desc=True, limit=1).items
+            runs = client.task(task_id).runs().list(desc=True, limit=1).items
         except Exception as e:
             return FeedStatus(feed=feed, task_id=task_id, task_name=self._task_names.get(feed), error=str(e))
 
@@ -110,7 +123,7 @@ class ApifySource:
         dataset_id = run.get("defaultDatasetId")
         if dataset_id:
             try:
-                item_count = self.client.dataset(dataset_id).get().get("itemCount")
+                item_count = client.dataset(dataset_id).get().get("itemCount")
             except Exception:
                 pass
 
@@ -132,32 +145,35 @@ class ApifySource:
     # --- Schedules (best-effort: Apify's schedule shape is matched loosely) ---
 
     def list_schedules(self) -> list[ScheduleInfo]:
-        try:
-            schedules = self.client.schedules().list(limit=100).items
-        except Exception:
-            return []
-
-        task_id_to_feed = {v: k for k, v in self._task_ids.items()}
         out = []
-        for sched in schedules:
-            actions = sched.get("actions", [])
-            matched_feed = None
-            for action in actions:
-                task_id = action.get("actorTaskId")
-                if task_id in task_id_to_feed:
-                    matched_feed = task_id_to_feed[task_id]
-                    break
-            out.append(ScheduleInfo(
-                schedule_id=sched["id"],
-                name=sched.get("name", sched["id"]),
-                cron_expression=sched.get("cronExpression", ""),
-                is_enabled=sched.get("isEnabled", False),
-                feed=matched_feed,
-            ))
+        self._schedule_feed.clear()
+        for feed in self.feeds:
+            task_id = self._task_ids.get(feed)
+            try:
+                schedules = self._clients[feed].schedules().list(limit=100).items
+            except Exception:
+                continue
+            for sched in schedules:
+                actions = sched.get("actions", [])
+                matched_feed = feed if any(a.get("actorTaskId") == task_id for a in actions) else None
+                self._schedule_feed[sched["id"]] = feed
+                out.append(ScheduleInfo(
+                    schedule_id=sched["id"],
+                    name=sched.get("name", sched["id"]),
+                    cron_expression=sched.get("cronExpression", ""),
+                    is_enabled=sched.get("isEnabled", False),
+                    feed=matched_feed,
+                ))
         return out
 
+    def _client_for_schedule(self, schedule_id: str) -> ApifyClient:
+        feed = self._schedule_feed.get(schedule_id)
+        if not feed:
+            raise ValueError(f"Unknown schedule ID '{schedule_id}' - refresh the schedules table first.")
+        return self._clients[feed]
+
     def set_schedule_enabled(self, schedule_id: str, enabled: bool) -> None:
-        self.client.schedule(schedule_id).update(is_enabled=enabled)
+        self._client_for_schedule(schedule_id).schedule(schedule_id).update(is_enabled=enabled)
 
     def set_schedule_cron(self, schedule_id: str, cron_expression: str) -> None:
-        self.client.schedule(schedule_id).update(cron_expression=cron_expression)
+        self._client_for_schedule(schedule_id).schedule(schedule_id).update(cron_expression=cron_expression)
