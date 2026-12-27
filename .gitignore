@@ -2,3 +2,9 @@
 .clasprc.json
 creds.json
 node_modules/
+
+# console/ - local credentials and venv, never committed
+console/config.local.json
+console/.venv/
+console/__pycache__/
+console/**/__pycache__/

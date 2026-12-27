@@ -1,0 +1,9 @@
+{
+  "apify_token": "YOUR_APIFY_TOKEN_HERE",
+  "spreadsheet_url": "https://docs.google.com/spreadsheets/d/1B6ZM-jSdDoRPDN0PCZtBBUzMK0x6gAlnBLHSejmSbt4/edit",
+  "feeds": ["AI", "PM", "GRC"],
+  "feed_task_overrides": {
+    "AI": "70Xsb847G76NMu7k9",
+    "PM": "SnlGOVDyKe5JmIQzU"
+  }
+}
