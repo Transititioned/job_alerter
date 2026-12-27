@@ -1,4 +1,10 @@
 const CONFIG = {
+  // WORKBOOK
+  // This script is standalone (not bound to the sheet), so it must open the workbook by ID -
+  // see getSpreadsheet_() in activateSpreadsheet.gs. Override with the script property
+  // MASTER_SPREADSHEET_ID if you ever need to point a copy of this script elsewhere.
+  SPREADSHEET_ID: '1B6ZM-jSdDoRPDN0PCZtBBUzMK0x6gAlnBLHSejmSbt4',
+
   // DRIVE & FILES
   SOURCE_FILE_NAME: 'AI_jobs.csv', // The file Apify pushes
   UPLOAD_FOLDER: 'Apify Uploads',
@@ -29,5 +35,8 @@ const CONFIG = {
   COL_COUNT: 8,
   COL_ID: 8,     // Column H (Unique Job ID)
   COL_TITLE: 4,  // Column D
-  COL_COMPANY: 5 // Column E
+  COL_COMPANY: 5, // Column E
+
+  // Header row for Jobs_MASTER and Alert_Queue. Keep in sync with COL_* above.
+  MASTER_HEADERS: ["Score", "Priority", "Suggested_Resume", "Title", "Company", "Listed", "Link", "Job_ID"]
 };

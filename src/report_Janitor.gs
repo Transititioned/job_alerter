@@ -3,7 +3,7 @@
  * Keeps only the most recent X number of batches.
  */
 function cleanUpOldBatches(keepCount = 3) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getSpreadsheet_();
   const sheets = ss.getSheets();
   
   // Filter for batch sheets and sort them by name (date) descending

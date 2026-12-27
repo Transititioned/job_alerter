@@ -5,7 +5,7 @@
 function processFreshness() {
   Logger.log("Processing freshness across tabs...");
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getSpreadsheet_();
   const sheetNames = ['PM', 'BA']; 
 
   sheetNames.forEach(name => {

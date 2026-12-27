@@ -21,7 +21,7 @@ function notify_for_New_Jobs() {
     link = buildJobReport(jobs).link;
   } catch (e) {
     Logger.log(`⚠️ Report tab failed, sending without it: ${e.message}`);
-    link = SpreadsheetApp.getActiveSpreadsheet().getUrl();
+    link = getSpreadsheet_().getUrl();
   }
 
   while (jobs.length > 0) {
@@ -36,13 +36,11 @@ function notify_for_New_Jobs() {
 }
 
 function getQueueSheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getSpreadsheet_();
   let sheet = ss.getSheetByName(CONFIG.SHEET_QUEUE);
   if (!sheet) sheet = ss.insertSheet(CONFIG.SHEET_QUEUE);
   if (sheet.getLastRow() === 0) {
-    sheet.getRange(1, 1, 1, CONFIG.COL_COUNT).setValues([
-      ["Score", "Priority", "Suggested_Resume", "Title", "Company", "Listed", "Link", "Job_ID"]
-    ]);
+    sheet.getRange(1, 1, 1, CONFIG.MASTER_HEADERS.length).setValues([CONFIG.MASTER_HEADERS]);
   }
   return sheet;
 }

@@ -1,5 +1,5 @@
 function nuclearResetMaster() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getSpreadsheet_();
   let masterSheet = ss.getSheetByName(CONFIG.SHEET_MASTER);
   
   if (masterSheet) {
@@ -13,8 +13,7 @@ function nuclearResetMaster() {
     }
     
     // 3. Reset Headers
-    const masterHeaders = ["Score", "Priority", "Suggested_Resume", "Title", "Company", "Listed", "Link", "Job_ID"];
-    masterSheet.getRange(1, 1, 1, masterHeaders.length).setValues([masterHeaders]);
+    masterSheet.getRange(1, 1, 1, CONFIG.MASTER_HEADERS.length).setValues([CONFIG.MASTER_HEADERS]);
     
     // 4. Now we can freeze safely
     masterSheet.setFrozenRows(1);

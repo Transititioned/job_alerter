@@ -4,3 +4,5 @@
 !*.gs
 !src/appsscript.json
 !src/*.gs
+!gateway/appsscript.json
+!gateway/*.gs

@@ -76,7 +76,12 @@ function parseCsv(text) {
 }
 
 function createApp(options = {}) {
-  const state = { files: [], emails: [], props: {}, quota: 100, mailError: null, lockBusy: false, fetches: [], http: 201, now: NOW };
+  const state = {
+    files: [], emails: [], props: {}, quota: 100, mailError: null, lockBusy: false, fetches: [], http: 201, now: NOW,
+    // unbound: true simulates the real bug this project shipped with - a standalone script has no
+    // "active" spreadsheet on a trigger run. openByIdError lets a test check the no-fallback-left case.
+    unbound: false, openByIdError: null,
+  };
   let nextId = 1;
   const sheets = [];
   const addSheet = name => {
@@ -89,6 +94,7 @@ function createApp(options = {}) {
   addSheet('Jobs_MASTER').rows = [['Score', 'Priority', 'Suggested_Resume', 'Title', 'Company', 'Listed', 'Link', 'Job_ID']];
 
   const spreadsheet = {
+    getId: () => 'TEST',
     getSheetByName: name => sheets.find(s => s.name === name) || null,
     getSheets: () => sheets.slice(),
     insertSheet: name => {
@@ -110,7 +116,19 @@ function createApp(options = {}) {
     Date: FakeDate,
     console: { log() {}, error() {} },
     Logger: { log() {} },
-    SpreadsheetApp: { getActiveSpreadsheet: () => spreadsheet, flush() {} },
+    SpreadsheetApp: {
+      // A standalone script (this project) has no bound UI, so getActiveSpreadsheet()/getActive()
+      // return null on every trigger run. `unbound` lets a test reproduce that for real.
+      getActiveSpreadsheet: () => (state.unbound ? null : spreadsheet),
+      getActive: () => (state.unbound ? null : spreadsheet),
+      openById: id => {
+        if (state.openByIdError) throw new Error(state.openByIdError);
+        if (!id) throw new Error('openById called with no id');
+        return spreadsheet;
+      },
+      setActiveSpreadsheet() {},
+      flush() {}
+    },
     DriveApp: {
       searchFiles: query => iterate(live().filter(f => f.name === /title = '([^']+)'/.exec(query)[1])),
       getFoldersByName: () => iterate([{ getFiles: () => iterate(live()) }])
@@ -137,10 +155,15 @@ function createApp(options = {}) {
     }
   });
 
-  const dir = options.src || process.env.JOB_ALERTER_SRC || path.join(__dirname, '..', 'src');
-  fs.readdirSync(dir).filter(f => f.endsWith('.gs')).sort().forEach(f => {
-    vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), context, { filename: f });
-  });
+  // Defaults to both projects (src = the pipeline, gateway = the web-app button) sharing one
+  // sandbox, since real GAS projects share one global scope across all their files too.
+  const dirs = [].concat(options.src || process.env.JOB_ALERTER_SRC ||
+    [path.join(__dirname, '..', 'src'), path.join(__dirname, '..', 'gateway')]);
+  for (const dir of dirs) {
+    fs.readdirSync(dir).filter(f => f.endsWith('.gs')).sort().forEach(f => {
+      vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), context, { filename: `${path.basename(dir)}/${f}` });
+    });
+  }
 
   return {
     state,

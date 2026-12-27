@@ -2,7 +2,7 @@
  * RUN THIS ONCE: Wipes the Master Sheet IDs so the next scrape is "fresh".
  */
 function forceResetMasterMemory() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getSpreadsheet_();
   const masterSheet = ss.getSheetByName(CONFIG.SHEET_MASTER);
   
   if (masterSheet && masterSheet.getLastRow() > 1) {

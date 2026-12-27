@@ -1,6 +1,6 @@
 // THE REPORT BUILDER
 function buildJobReport(newRows) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getSpreadsheet_();
   
   // FIXED: Added _ss to ensure every batch has a unique name, even in the same minute
   const timestamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyyMMdd_HHmm_ss");

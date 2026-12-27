@@ -1,4 +1,12 @@
 /**
+ * Web app entry point. Without this, a deployed web app has nothing to route an HTTP
+ * request to, so the website buttons would hit the deployment URL and get a blank response.
+ */
+function doGet(e) {
+  return Apify_Integration_Gateway(e);
+}
+
+/**
  * THE GATEWAY: This function is the ONLY entry point for your website buttons.
  */
 function Apify_Integration_Gateway(e) {

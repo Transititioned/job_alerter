@@ -1,7 +1,7 @@
 function forceRebuildTabs() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const requiredSheets = ['AI_JOBS', 'Jobs_MASTER'];
-  
+  const ss = getSpreadsheet_();
+  const requiredSheets = [CONFIG.SHEET_IMPORT, CONFIG.SHEET_MASTER];
+
   requiredSheets.forEach(name => {
     let sheet = ss.getSheetByName(name);
     if (!sheet) {
@@ -12,10 +12,11 @@ function forceRebuildTabs() {
     }
   });
 
-  // Optional: Set up the correct headers for Jobs_MASTER if it's new
-  const master = ss.getSheetByName('Jobs_MASTER');
+  // Was writing a different, 6-column legacy header here, which would have desynced this
+  // sheet from the 8-column CONFIG.MASTER_HEADERS layout every other function assumes.
+  const master = ss.getSheetByName(CONFIG.SHEET_MASTER);
   if (master.getLastRow() === 0) {
-    master.appendRow(['Advertiser', 'Job ID', 'Suggested_Resume', 'Title', 'Date Found', 'Priority']);
-    master.getRange("1:1").setFontWeight("bold").setBackground("#f3f3f3");
+    master.getRange(1, 1, 1, CONFIG.MASTER_HEADERS.length).setValues([CONFIG.MASTER_HEADERS]);
+    master.getRange(1, 1, 1, CONFIG.MASTER_HEADERS.length).setFontWeight("bold").setBackground("#f3f3f3");
   }
 }

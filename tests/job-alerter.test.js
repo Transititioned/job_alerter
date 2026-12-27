@@ -97,6 +97,13 @@ test('GRC feed filters even though the CSV has no Included column', () => {
   assert.equal(resumes[1], 'Kevin Edwards Resume(internal audit).docx');
 });
 
+test('the PM feed filter now actually filters (it used to be a no-op placeholder that let everything through)', () => {
+  const app = createApp();
+  app.addFile('PM_jobs.csv', csv(row(1, 'Project Manager'), row(2, 'Retail Store Manager'), row(3, 'Civil Construction Manager')));
+  app.run('mainControl_TEST()');
+  assert.deepEqual(ids(app, 'Jobs_MASTER'), ['1']);
+});
+
 // --- Stale and malformed CSVs -----------------------------------------------
 
 test('a missing or already processed CSV never reuses the previous feed rows', () => {
@@ -140,7 +147,7 @@ test('the watcher warns when deliveries stop, even with no new files', () => {
 
 test('BOM, short rows and empty files are handled', () => {
   const app = createApp();
-  app.addFile('PM_jobs.csv', '\uFEFF' + csv(row(1, 'Project Manager'), '2,Delivery Manager'));
+  app.addFile('PM_jobs.csv', '﻿' + csv(row(1, 'Project Manager'), '2,Delivery Manager'));
   app.addFile('AI_jobs.csv', '');
   app.run('mainControl_TEST()');
   assert.deepEqual(ids(app, 'Jobs_MASTER'), ['1', '2']);
@@ -278,6 +285,31 @@ test('an overlapping run backs off and the watcher tries again later', () => {
   assert.equal(app.state.emails.length, 1);
 });
 
+// --- Spreadsheet binding: the actual root cause of the recurring failure ----
+
+test('the pipeline still works when the script is unbound on a trigger run (the real recurring-failure bug)', () => {
+  const app = createApp();
+  app.state.unbound = true; // SpreadsheetApp.getActiveSpreadsheet()/getActive() both return null, as on a real trigger run
+  app.addFile('PM_jobs.csv', csv(row(1, 'Project Manager')));
+  app.run('mainControl_TEST()');
+  assert.deepEqual(ids(app, 'Jobs_MASTER'), ['1']);
+});
+
+test('getSpreadsheet_ throws a clear error instead of failing silently when nothing resolves', () => {
+  const app = createApp();
+  app.state.unbound = true;
+  app.run('CONFIG.SPREADSHEET_ID = "";'); // simulate the ID being cleared with no script-property override set
+  assert.throws(() => app.run('getSpreadsheet_()'), /No spreadsheet/);
+});
+
+test('forceRebuildTabs writes the same 8-column header as everywhere else (was a mismatched 6-column legacy header)', () => {
+  const app = createApp();
+  app.sheet('Jobs_MASTER').rows = [];
+  app.run('forceRebuildTabs()');
+  const header = app.sheet('Jobs_MASTER').getRange(1, 1, 1, 8).getValues()[0];
+  assert.deepEqual(header, ['Score', 'Priority', 'Suggested_Resume', 'Title', 'Company', 'Listed', 'Link', 'Job_ID']);
+});
+
 // --- Gateway and safety -----------------------------------------------------
 
 test('the Apify token comes from script properties and stays out of the URL', () => {
@@ -293,13 +325,22 @@ test('the Apify token comes from script properties and stays out of the URL', ()
   assert.match(app.run(call), /rejected the token/);
 });
 
+test('doGet routes a web-app request to the gateway', () => {
+  const app = createApp();
+  app.state.props.APIFY_TOKEN = 'dummy';
+  const result = app.run('doGet({ parameter: { taskType: "PM" } })');
+  assert.match(result, /Success/);
+});
+
 test('no Apify token in the source, and no Google service that needs new permissions', () => {
-  const dir = path.join(__dirname, '..', 'src');
+  const dirs = [path.join(__dirname, '..', 'src'), path.join(__dirname, '..', 'gateway')];
   const used = new Set();
-  for (const file of fs.readdirSync(dir)) {
-    const text = fs.readFileSync(path.join(dir, file), 'utf8');
-    assert.doesNotMatch(text, /apify_api_\w{20,}/, file);
-    for (const m of text.matchAll(/\b(\w+(?:App|Service)|Session|Utilities)\./g)) used.add(m[1]);
+  for (const dir of dirs) {
+    for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.gs'))) {
+      const text = fs.readFileSync(path.join(dir, file), 'utf8');
+      assert.doesNotMatch(text, /apify_api_\w{20,}/, file);
+      for (const m of text.matchAll(/\b(\w+(?:App|Service)|Session|Utilities)\./g)) used.add(m[1]);
+    }
   }
   // LockService, PropertiesService, Session.getScriptTimeZone and Utilities need no permission.
   const allowed = ['SpreadsheetApp', 'DriveApp', 'MailApp', 'UrlFetchApp', 'ContentService',

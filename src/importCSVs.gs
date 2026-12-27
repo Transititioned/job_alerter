@@ -90,7 +90,7 @@ function warnIfFeedStale_(fileName, files) {
 }
 
 function getRequiredSheet_(name) {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  const sheet = getSpreadsheet_().getSheetByName(name);
   if (!sheet) throw new Error(`Sheet tab "${name}" is missing.`);
   return sheet;
 }
