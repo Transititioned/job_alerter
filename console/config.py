@@ -5,6 +5,7 @@ single ApifyClient only ever sees the account its token belongs to. If two feeds
 one account, just repeat the same token value for both.
 """
 import json
+import re
 from pathlib import Path
 
 CONSOLE_DIR = Path(__file__).resolve().parent
@@ -24,7 +25,13 @@ def load_config() -> dict:
             f"Missing {LOCAL_CONFIG_PATH.name}. Copy {EXAMPLE_CONFIG_PATH.name} to "
             f"{LOCAL_CONFIG_PATH.name} in the console/ folder and fill in a token per feed."
         )
-    config = json.loads(LOCAL_CONFIG_PATH.read_text(encoding="utf-8"))
+    raw = LOCAL_CONFIG_PATH.read_text(encoding="utf-8")
+    # Forgiving of a trailing comma before } or ] - an easy slip when hand-editing in Notepad.
+    raw = re.sub(r",(\s*[}\]])", r"\1", raw)
+    try:
+        config = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise ConfigError(f"{LOCAL_CONFIG_PATH.name} isn't valid JSON: {e}") from e
 
     feeds = config.get("feeds")
     if not feeds:
