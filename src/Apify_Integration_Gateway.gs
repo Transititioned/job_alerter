@@ -23,11 +23,16 @@ function Apify_Integration_Gateway(e) {
  * Helper to poke the Apify API
  */
 function executeApifyScrape(taskId, type) {
-  const API_KEY = 'PUT_your_TOKEN_here;
-  const url = `https://api.apify.com/v2/actor-tasks/${taskId}/runs?token=${API_KEY}`;
-  
+  // Set in Apps Script: Project Settings > Script Properties. Never put the token in the code.
+  const token = PropertiesService.getScriptProperties().getProperty('APIFY_TOKEN');
+  if (!token) {
+    return ContentService.createTextOutput('Error: the APIFY_TOKEN script property is not set.');
+  }
+  const url = `https://api.apify.com/v2/actor-tasks/${taskId}/runs`;
+
   const options = {
     'method': 'post',
+    'headers': { 'Authorization': `Bearer ${token}` },
     'muteHttpExceptions': true
   };
   
@@ -37,6 +42,8 @@ function executeApifyScrape(taskId, type) {
     
     if (code === 201 || code === 200) {
       return ContentService.createTextOutput(`Success: ${type} scrape started.`);
+    } else if (code === 401) {
+      return ContentService.createTextOutput('Error: Apify rejected the token (401). Update APIFY_TOKEN.');
     } else {
       return ContentService.createTextOutput(`Error: Apify returned ${code}`);
     }

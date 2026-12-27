@@ -77,8 +77,6 @@ const GRC_OUT_KEYWORDS = [
   "sales",
   "account manager",
   "relationship manager",
-  "project manager",
-  "business analyst",
   "WHS",
   "health and safety",
   "injury management",
@@ -93,10 +91,16 @@ const GRC_OUT_KEYWORDS = [
   "surveillance",
   "workplace investigations",
   "HR investigations",
-  "cyber security",
-  "IT risk",
   "loss prevention",
   "retail risk"
+];
+
+// Out of scope for this feed, unless the title is one of the target roles in JOB_RULES.
+const GRC_OUT_UNLESS_TARGET = [
+  "project manager",
+  "business analyst",
+  "cyber security",
+  "IT risk"
 ];
 
 const GRC_RESUME_BY_GROUP = {
@@ -108,47 +112,31 @@ const GRC_RESUME_BY_GROUP = {
 
 /**
  * GRC LOGIC: Scans GRC job titles and maps them to targeted resume variants.
+ * GRC_Resume is only used when getJobMetadata has no specific résumé for the title.
  */
 function applyGrcJobsFilter() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName("AI_JOBS");
+  const sheet = getRequiredSheet_(CONFIG.SHEET_IMPORT);
+  if (sheet.getLastRow() <= 1) return;
+
   const data = sheet.getDataRange().getValues();
-  const headers = data[0].map(h => String(h).toLowerCase());
-
+  const headers = data[0].map(h => String(h).trim().toLowerCase());
   const titleIdx = headers.indexOf("title");
-  const scoreIdx = headers.indexOf("score");
-  const priorityIdx = headers.indexOf("priority");
-  const resumeIdx = headers.indexOf("resume");
-  const incIdx = headers.indexOf("included");
 
-  const results = data.slice(1).map(row => {
-    const title = String(row[titleIdx] || "");
-    const excluded = hasAnyKeyword(title, GRC_OUT_KEYWORDS);
-    const matchedGroup = getFirstMatchedGrcGroup(title);
-
-    if (excluded || !matchedGroup) {
-      row[scoreIdx] = 0;
-      row[priorityIdx] = "Exclude";
-      row[resumeIdx] = "";
-      row[incIdx] = false;
-      return row;
-    }
-
-    const meta = getJobMetadata(title);
-
-    row[scoreIdx] = meta.score;
-    row[priorityIdx] = meta.priority;
-    row[resumeIdx] = GRC_RESUME_BY_GROUP[matchedGroup] || meta.resume;
-    row[incIdx] = true;
-
-    return row;
+  const included = [];
+  const resumes = [];
+  data.slice(1).forEach(row => {
+    const title = row[titleIdx];
+    const group = getFirstMatchedGrcGroup(title);
+    const isTarget = isTargetRole(title);
+    const excluded = hasAnyKeyword(title, GRC_OUT_KEYWORDS) ||
+      (!isTarget && hasAnyKeyword(title, GRC_OUT_UNLESS_TARGET));
+    included.push(!excluded && (isTarget || group !== ""));
+    resumes.push(GRC_RESUME_BY_GROUP[group] || "");
   });
 
-  if (results.length > 0) {
-    sheet.getRange(2, 1, results.length, data[0].length).setValues(results);
-  }
-
-  Logger.log(`✅ GRC Logic: Successfully processed ${results.length} jobs.`);
+  setStagingColumn_(sheet, headers, "Included", included);
+  setStagingColumn_(sheet, headers, "GRC_Resume", resumes);
+  Logger.log(`✅ GRC filter: kept ${included.filter(Boolean).length} of ${included.length} jobs.`);
 }
 
 function getFirstMatchedGrcGroup(text) {
@@ -158,13 +146,4 @@ function getFirstMatchedGrcGroup(text) {
     }
   }
   return "";
-}
-
-function hasAnyKeyword(text, keywords) {
-  const cleanText = String(text || "").toLowerCase();
-
-  return keywords.some(keyword => {
-    const cleanKeyword = String(keyword || "").toLowerCase();
-    return cleanText.includes(cleanKeyword);
-  });
 }

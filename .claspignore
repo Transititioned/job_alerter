@@ -1,0 +1,6 @@
+# Only the app itself goes to Apps Script, never the tests or tools.
+**/**
+!appsscript.json
+!*.gs
+!src/appsscript.json
+!src/*.gs

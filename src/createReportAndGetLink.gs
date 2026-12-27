@@ -3,7 +3,7 @@ function buildJobReport(newRows) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   
   // FIXED: Added _ss to ensure every batch has a unique name, even in the same minute
-  const timestamp = Utilities.formatDate(new Date(), "GMT+11", "yyyyMMdd_HHmm_ss");
+  const timestamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyyMMdd_HHmm_ss");
   const sheetName = "Batch_" + timestamp;
   
   const reportSheet = ss.insertSheet(sheetName);

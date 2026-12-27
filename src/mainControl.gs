@@ -1,39 +1,63 @@
+/**
+ * Runs every feed, then sends one alert for everything still queued.
+ * One feed failing doesn't stop the others, but the run ends with an error so that
+ * Google records it as failed and sends its trigger-failure email.
+ */
 function mainControl_TEST() {
-  const jobFiles = [
-    { name: 'AI_jobs.csv', type: 'AI' },
-    { name: 'PM_jobs.csv', type: 'PM' },
-    { name: 'GRC_jobs.csv', type: 'GRC' } // 🚀 Added GRC file
-  ];
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) {
+    Logger.log("⏳ Another run is in progress. Leaving it to finish.");
+    return false;
+  }
 
-  jobFiles.forEach(project => {
-    try {
-      Logger.log(`=== 🚀 PROCESSING: ${project.name} ===`); 
+  try {
+    const errors = [];
+    const attempt = (label, action) => {
+      try {
+        action();
+      } catch (error) {
+        Logger.log(`❌ ERROR in ${label}: ${error.message}`);
+        errors.push(`${label}: ${error.message}`);
+      }
+    };
 
-      cleanUpOldBatches(2); 
+    CONFIG.JOB_FILES.forEach(feed => attempt(feed.name, () => processFeed_(feed)));
+    attempt("Notification", notify_for_New_Jobs);
+    attempt("Report cleanup", () => cleanUpOldBatches(CONFIG.REPORT_TABS_TO_KEEP));
 
-      // 1. IMPORT
-      importCSV(project.name, 'AI_JOBS'); 
-      SpreadsheetApp.flush();
+    if (errors.length > 0) throw new Error(`Job Alerter: ${errors.join(" | ")}`);
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
+}
 
-      // 2. LOGIC BRANCHING
-      if (project.type === 'AI') {
-        applyAiJobsFilter(); 
-      } else if (project.type === 'GRC') {
-        applyGrcJobsFilter(); // 🚀 New GRC logic branch
+function processFeed_(feed) {
+  Logger.log(`=== 🚀 PROCESSING: ${feed.name} ===`);
+  const files = findFeedFiles_(feed.name);
+  warnIfFeedStale_(feed.name, files);
+
+  const unprocessed = selectUnprocessedFiles_(feed.name, files);
+  if (unprocessed.length === 0) {
+    Logger.log(`ℹ️ Nothing new for ${feed.name}.`);
+    return;
+  }
+
+  unprocessed.forEach(file => {
+    const updated = file.getLastUpdated().getTime();
+    if (importCSV(file, CONFIG.SHEET_IMPORT) > 0) {
+      if (feed.type === 'AI') {
+        applyAiJobsFilter();
+      } else if (feed.type === 'GRC') {
+        applyGrcJobsFilter();
       } else {
-        applyBasePmLogic(); 
+        applyBasePmLogic();
       }
-      
-      // 3. DEDUPE & SAVE
-      const freshEntries = runDedupeAndScore(); 
-
-      // 4. NOTIFY
-      if (freshEntries && freshEntries.length > 0) {
-        notify_for_New_Jobs(freshEntries); 
-      }
-
-    } catch (error) {
-      Logger.log(`❌ ERROR in ${project.name}: ${error.message}`);
+      SpreadsheetApp.flush();
+      runDedupeAndScore();
     }
+    markFeedProcessed_(feed.name, updated);
   });
+
+  trashOldFeedFiles_(files);
 }

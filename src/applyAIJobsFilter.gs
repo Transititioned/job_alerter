@@ -1,45 +1,38 @@
 function applyAiJobsFilter() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName('AI_JOBS');
-  
-  if (!sheet || sheet.getLastRow() <= 1) return;
+  const sheet = getRequiredSheet_(CONFIG.SHEET_IMPORT);
+  if (sheet.getLastRow() <= 1) return;
 
   const data = sheet.getDataRange().getValues();
   const headers = data[0].map(h => String(h).trim().toLowerCase());
   const titleIdx = headers.indexOf('title');
-  
-  // 1. Identify or Create Included Column
-  let incIdx = headers.indexOf("included");
-  if (incIdx === -1) {
-    incIdx = headers.length;
-    sheet.getRange(1, incIdx + 1).setValue("Included");
-  }
 
-// 2. REFINED KEYWORDS (Adding 'project' and 'program' to be safe)
-  const techKW = ['ai', 'data', 'ml', 'genai', 'intelligence', 'analytics', 'digital', 'transformation'];
+  // Whole words only (see hasAnyKeyword), so variants need listing.
+  const techKW = ['ai', 'data', 'ml', 'genai', 'intelligence', 'analytics', 'digital', 'transformation',
+    'mlops', 'aiops', 'dataops', 'database', 'databricks'];
   const roleKW = [
-    'lead', 'manager', 'director', 'enablement', 'governance', 
+    'lead', 'leader', 'leadership', 'manager', 'director', 'enablement', 'governance',
     'delivery', 'specialist', 'analyst', 'pmo', 'consultant', 'head of',
-    'project', 'program', 'iteration', 'scrum' // Added for AI PM/Lead coverage
+    'project', 'program', 'programme', 'iteration', 'scrum'
   ];
   const exclude = ['construction', 'civil', 'electrician', 'plumber', 'site manager'];
 
-  // 3. APPLY LOGIC (Strengthening the 'AI' requirement)
-  const updates = data.slice(1).map(row => {
-    const title = String(row[titleIdx] || "").toLowerCase();
-    
-    // We want to ensure it's a Tech role AND a Leadership/Delivery role
-    const hasTech = techKW.some(kw => title.includes(kw));
-    const hasRole = roleKW.some(kw => title.includes(kw));
-    const isExcluded = exclude.some(ex => title.includes(ex));
-
-    // Fix: Ensure we are tagging it as true so the Deduper sees it
-    const match = (hasTech && hasRole) && !isExcluded;
-    return [match]; 
+  const included = data.slice(1).map(row => {
+    const title = row[titleIdx];
+    const isTechRole = hasAnyKeyword(title, techKW) && hasAnyKeyword(title, roleKW);
+    return (isTechRole || isTargetRole(title)) && !hasAnyKeyword(title, exclude);
   });
 
-  // 4. WRITE TO SHEET
-  sheet.getRange(2, incIdx + 1, updates.length, 1).setValues(updates);
-  SpreadsheetApp.flush();
-  Logger.log("✅ Filter updated with AI Enablement/Director keywords.");
+  setStagingColumn_(sheet, headers, 'Included', included);
+  Logger.log(`✅ AI filter: kept ${included.filter(Boolean).length} of ${included.length} jobs.`);
+}
+
+/** Writes one value per data row, adding the column if the CSV didn't have it. */
+function setStagingColumn_(sheet, headers, name, values) {
+  let idx = headers.indexOf(name.toLowerCase());
+  if (idx === -1) {
+    idx = headers.length;
+    headers.push(name.toLowerCase());
+    sheet.getRange(1, idx + 1).setValue(name);
+  }
+  sheet.getRange(2, idx + 1, values.length, 1).setValues(values.map(v => [v]));
 }
