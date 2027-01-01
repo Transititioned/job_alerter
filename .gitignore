@@ -8,3 +8,5 @@ console/config.local.json
 console/.venv/
 console/__pycache__/
 console/**/__pycache__/
+console/logs/
+tests/__pycache__/

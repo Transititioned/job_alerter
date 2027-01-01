@@ -17,6 +17,20 @@ Double-click `run_console.bat`. It will:
 
 `config.local.json` is gitignored - it's never committed, and no token ever appears in source.
 
+## If something doesn't work
+
+1. Press **Check connections** on the first tab. It names the cause for each feed and what to do. It only reads, so it never starts a run.
+2. If you change a token in `config.local.json`, press **Reload config**. You don't need to restart.
+3. Open **Log** at the bottom of the page, or `console/logs/console.log`. It lists every Apify request, its result and how long it took. Tokens are blanked out, so it's safe to share.
+
+| Apify says | Meaning |
+|---|---|
+| `401 user-or-token-not-found` | The token is mistyped, expired or deleted |
+| `403 insufficient-permissions` | Apify knows the token, but it isn't allowed to use that task. It has limited permissions, or it's from another account |
+| `404 record-not-found` | The task was deleted, or belongs to another account |
+
+A feed with no token is left out, and the others still work.
+
 ## What it does
 
 - **Run & status tab:** run all feeds or one at a time, see each feed's last run status, item

@@ -8,6 +8,8 @@ import json
 import re
 from pathlib import Path
 
+from console_log import hide, log
+
 CONSOLE_DIR = Path(__file__).resolve().parent
 LOCAL_CONFIG_PATH = CONSOLE_DIR / "config.local.json"
 EXAMPLE_CONFIG_PATH = CONSOLE_DIR / "config.example.json"
@@ -25,7 +27,7 @@ def load_config() -> dict:
             f"Missing {LOCAL_CONFIG_PATH.name}. Copy {EXAMPLE_CONFIG_PATH.name} to "
             f"{LOCAL_CONFIG_PATH.name} in the console/ folder and fill in a token per feed."
         )
-    raw = LOCAL_CONFIG_PATH.read_text(encoding="utf-8")
+    raw = LOCAL_CONFIG_PATH.read_text(encoding="utf-8-sig")  # Notepad can add a byte-order mark
     # Forgiving of a trailing comma before } or ] - an easy slip when hand-editing in Notepad.
     raw = re.sub(r",(\s*[}\]])", r"\1", raw)
     try:
@@ -37,14 +39,19 @@ def load_config() -> dict:
     if not feeds:
         raise ConfigError(f"{LOCAL_CONFIG_PATH.name} needs a \"feeds\" object with at least one feed.")
 
+    for feed in feeds.values():
+        # Stray spaces and quotes from copy and paste would otherwise be sent as part of the token.
+        feed["apify_token"] = str(feed.get("apify_token") or "").strip().strip("\"'").strip()
+        feed["task_id"] = str(feed.get("task_id") or "").strip()
+        hide(feed["apify_token"])
+
     unset = [name for name, feed in feeds.items()
-             if not feed.get("apify_token") or feed["apify_token"].startswith(PLACEHOLDER_PREFIX)]
-    if unset:
-        raise ConfigError(
-            f"Set a real apify_token for: {', '.join(unset)} in {LOCAL_CONFIG_PATH.name}."
-        )
-    for name, feed in feeds.items():
-        feed.setdefault("task_id", "")
+             if not feed["apify_token"] or feed["apify_token"].startswith(PLACEHOLDER_PREFIX)]
+    if len(unset) == len(feeds):
+        raise ConfigError(f"Set a real apify_token for at least one feed in {LOCAL_CONFIG_PATH.name}.")
+    for name in unset:
+        log.warning("%s: no token in %s, so this feed is left out", name, LOCAL_CONFIG_PATH.name)
+        del feeds[name]
 
     config.setdefault("spreadsheet_url", "")
     return config
